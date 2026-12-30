@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yalan Makinesi - Çok Oyunculu Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+      background-image:
+        radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.24) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(236, 72, 153, 0.20) 0px, transparent 50%),
+        radial-gradient(at 50% 100%, rgba(14, 165, 233, 0.16) 0px, transparent 50%);
+      background-attachment: fixed;
+      color: #f8fafc;
+      min-height: 100vh;
+    }
+
+    .glass-card {
+      background: rgba(15, 23, 42, 0.80);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+      transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px -6px rgba(236, 72, 153, 0.48);
+    }
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(0) scale(0.98);
+    }
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: all 0.15s ease;
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes spinSlow {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      animation: spinSlow 0.9s linear infinite;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4 sm:p-6">
+
+  <!-- Üst Bilgi & Bağlantı Durumu Barı -->
+  <header class="w-full max-w-2xl flex items-center justify-between gap-2 mb-4 px-1">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-pink-500 flex items-center justify-center font-black text-lg shadow-lg">
+        Y
+      </div>
+      <div>
+        <h1 class="font-extrabold text-sm sm:text-base tracking-tight leading-none flex items-center gap-1.5">
+          Yalan Makinesi
+          <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">DEMO</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 mt-0.5">PeerJS Çok Oyunculu</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Bağlantı Rozeti -->
+      <div id="connBadge" class="flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/70 text-slate-300">
+        <span id="connDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="connText">Hazır</span>
+      </div>
+      <!-- Oda Kodu Rozeti (Aktifken görünür) -->
+      <button id="headerRoomBtn" onclick="copyRoomCode()" class="hidden items-center gap-1.5 bg-slate-900/90 border border-pink-500/40 rounded-full px-3 py-1 hover:bg-slate-800 transition" title="Oda kodunu kopyala">
+        <span class="text-[10px] text-slate-400 uppercase font-bold">Kod:</span>
+        <span id="headerRoomCode" class="font-mono font-black text-xs sm:text-sm text-pink-400 tracking-widest">----</span>
+        <span class="text-[11px]">📋</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast Bildirim Alanı (alert() yerine) -->
+  <div id="toastBox" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden max-w-[92vw]">
+    <div class="px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-pink-500/50 text-white text-sm font-semibold shadow-2xl flex items-center gap-2 animate-pop">
+      <span id="toastIcon">⚠️</span>
+      <span id="toastMessage">Uyarı</span>
+    </div>
+  </div>
+
+  <!-- Ana Oyun Ekranı -->
+  <main id="app" class="w-full max-w-2xl"></main>
+
+  <!-- Alt Bilgi -->
+  <footer class="w-full max-w-2xl text-center mt-5 text-[11px] text-slate-500 px-2">
+    Test etmek için bu sayfayı ikinci bir sekmede veya farklı bir telefonda açıp aynı 4 haneli kodla katılabilirsin.
+  </footer>
+
+  <script>
+    // =========================================================================
+    // DEMO SORU HAVUZU (Asıl oyuna katılmayacak 4 özel demo soru)
+    // =========================================================================
+    const DEMO_QUESTIONS = [
+      {
+        id: 1,
+        category: "Tarih / Absürt",
+        text: "Antik Roma'da zenginler dişlerini beyazlatmak için ağızlarını ________ ile çalkalardı.",
+        answer: "idrar"
+      },
+      {
+        id: 2,
+        category: "Doğa / Hayvanlar",
+        text: "Deniz samurları uyurken akıntıya kapılıp birbirlerinden ayrılmamak için ________ yaparlar.",
+        answer: "el ele tutuşurlar"
+      },
+      {
+        id: 3,
+        category: "Kültür / Dünya",
+        text: "Japonya'da bazı şirketlerde, iş saatlerinde masada uyuyakalmak ________ göstergesi sayıldığı için hoş karşılanır.",
+        answer: "çok çalışkan olmanın"
+      },
+      {
+        id: 4,
+        category: "Bilim / İcat",
+        text: "İlk bilgisayar faresinin (mouse) tekerlekleri yoktu ve dış gövdesi ________ yapılmıştı.",
+        answer: "tahtadan"
+      }
+    ];
+
+    const PEER_PREFIX = "yalan-makinesi-demo-";
+    const BLUFF_DURATION = 25;
+    const VOTE_DURATION = 20;
+
+    const AVATAR_COLORS = [
+      "from-violet-500 to-purple-600",
+      "from-pink-500 to-rose-600",
+      "from-cyan-500 to-blue-600",
+      "from-amber-500 to-orange-600",
+      "from-emerald-500 to-teal-600",
+      "from-fuchsia-500 to-indigo-600"
+    ];
+
+    // =========================================================================
+    // İSTEMCİ & SUNUCU (HOST) DURUMU
+    // =========================================================================
+    let peer = null;
+    let hostConn = null;          // Misafir için kurucu bağlantısı
+    let guestConns = {};          // Kurucu için { [peerId]: DataConnection }
+    let timerInterval = null;
+
+    // Yerel (tarayıcıya özel) bilgiler
+    const local = {
+      role: null,                 // "host" | "guest" | null
+      myId: null,
+      myName: "",
+      roomCode: "",
+      mySubmittedLie: false,
+      myVotedOptionId: null,
+      uiScreen: "landing",        // landing | connecting | game | host_lost
+      errorMsg: ""
+    };
+
+    // Otoriter Oda Durumu (Host yönetir, herkese yayınlar)
+    let roomState = createEmptyRoomState("");
+
+    function createEmptyRoomState(roomCode) {
+      return {
+        roomCode,
+        phase: "lobby",           // lobby | bluff | vote | reveal | gameover
+        players: [],              // [{ id, name, score, color, isHost }]
+        roundIndex: 0,
+        totalRounds: DEMO_QUESTIONS.length,
+        question: null,           // { category, text } (gerçek cevap sadece reveal'da gider)
+        submittedLieIds: [],      // Yalanını gönderen oyuncu ID'leri
+        options: [],              // [{ id, text, isTruth?, authorId? }] (vote aşamasında isTruth gizli)
+        votedIds: [],             // Oy kullanan oyuncu ID'leri
+        revealData: null,         // Tur sonu detayları
+        timeLeft: 0,
+        maxTime: 0
+      };
+    }
+
+    // Host'un sadece kendisinde tuttuğu gizli veriler (yalanlar & oylar)
+    const hostSecret = {
+      lies: {},                   // { [playerId]: "metin" }
+      votes: {},                  // { [voterId]: optionId }
+      rawOptions: []              // [{ id, text, isTruth, authorId }]
+    };
+
+    const appEl = document.getElementById("app");
+
+    // =========================================================================
+    // YARDIMCI FONKSİYONLAR
+    // =========================================================================
+    function generate4DigitCode() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "" : String(text);
+      return div.innerHTML;
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    let toastTimer = null;
+    function showToast(message, icon = "⚠️") {
+      const box = document.getElementById("toastBox");
+      document.getElementById("toastMessage").textContent = message;
+      document.getElementById("toastIcon").textContent = icon;
+      box.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add("hidden"), 2800);
+    }
+
+    function setConnectionStatus(text, colorClass) {
+      const dot = document.getElementById("connDot");
+      const label = document.getElementById("connText");
+      if (!dot || !label) return;
+      dot.className = `w-2 h-2 rounded-full ${colorClass}`;
+      label.textContent = text;
+    }
+
+    function updateHeaderRoomCode(code) {
+      const btn = document.getElementById("headerRoomBtn");
+      const codeEl = document.getElementById("headerRoomCode");
+      if (code) {
+        codeEl.textContent = code;
+        btn.classList.remove("hidden");
+        btn.classList.add("flex");
+      } else {
+        btn.classList.add("hidden");
+        btn.classList.remove("flex");
+      }
+    }
+
+    function copyRoomCode() {
+      const code = local.roomCode || roomState.roomCode;
+      if (!code) return;
+      const temp = document.createElement("textarea");
+      temp.value = code;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand("copy");
+        showToast(`Oda kodu kopyalandı: ${code}`, "📋");
+      } catch (e) {
+        showToast(`Oda kodu: ${code}`, "ℹ️");
+      }
+      document.body.removeChild(temp);
+    }
+
+    function stopHostTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function destroyPeer() {
+      stopHostTimer();
+      try {
+        if (hostConn) hostConn.close();
+        Object.values(guestConns).forEach(c => { try { c.close(); } catch (e) {} });
+        if (peer) peer.destroy();
+      } catch (e) {}
+      peer = null;
+      hostConn = null;
+      guestConns = {};
+    }
+
+    // =========================================================================
+    // PEERJS: ODA KUR (HOST)
+    // =========================================================================
+    function handleCreateRoom() {
+      const nameInput = document.getElementById("playerNameInput");
+      const name = (nameInput ? nameInput.value : "").trim();
+      if (!name) {
+        showToast("Önce adını yazmalısın!");
+        nameInput?.focus();
+        return;
+      }
+
+      destroyPeer();
+      local.role = "host";
+      local.myName = name;
+      local.roomCode = generate4DigitCode();
+      local.uiScreen = "connecting";
+      local.errorMsg = "Oda oluşturuluyor...";
+      setConnectionStatus("Bağlanıyor...", "bg-amber-400 animate-pulse");
+      render();
+
+      const peerId = PEER_PREFIX + local.roomCode;
+      try {
+        peer = new Peer(peerId, { debug: 0 });
+      } catch (err) {
+        console.warn("Canvas WebSocket kısıtlaması algılandı:", err);
+        startOfflinePreviewRoom(name);
+        return;
+      }
+
+      peer.on("open", (id) => {
+        local.myId = id;
+        local.uiScreen = "game";
+        roomState = createEmptyRoomState(local.roomCode);
+        roomState.players.push({
+          id,
+          name,
+          score: 0,
+          color: AVATAR_COLORS[0],
+          isHost: true
+        });
+        setConnectionStatus("Bağlandı (Kurucu)", "bg-emerald-400");
+        updateHeaderRoomCode(local.roomCode);
+        render();
+      });
+
+      peer.on("connection", (conn) => {
+        guestConns[conn.peer] = conn;
+        conn.on("data", (msg) => hostHandleMessage(conn, msg));
+        conn.on("close", () => hostHandleDisconnect(conn.peer));
+        conn.on("error", () => hostHandleDisconnect(conn.peer));
+      });
+
+      peer.on("error", (err) => {
+        console.error("PeerJS Host Error:", err);
+        if (err.type === "unavailable-id") {
+          // Aynı 4 haneli kod doluysa yeni kod dene
+          handleCreateRoom();
+          return;
+        }
+        // Canvas / iframe WebSocket engeli durumunda çevrimdışı önizleme moduna geç
+        const msg = String(err?.message || err?.type || "");
+        if (msg.includes("SecurityError") || msg.includes("not allowed") || err.type === "network" || err.type === "server-error") {
+          startOfflinePreviewRoom(name);
+          return;
+        }
+        setConnectionStatus("Hata", "bg-rose-500");
+        local.uiScreen = "landing";
+        render();
+        showToast("Bağlantı hatası: İnternetini kontrol et ve tekrar dene.", "❌");
+      });
+    }
+
+    // Canvas önizlemesinde WebSocket engellendiğinde oyunu yine de test edebilmek için yerel kurucu odası açar
+    function startOfflinePreviewRoom(hostName) {
+      destroyPeer();
+      local.role = "host";
+      local.myId = "local_host";
+      local.uiScreen = "game";
+      roomState = createEmptyRoomState(local.roomCode);
+      roomState.players.push({
+        id: local.myId,
+        name: hostName,
+        score: 0,
+        color: AVATAR_COLORS[0],
+        isHost: true
+      });
+      setConnectionStatus("Önizleme Modu", "bg-amber-400");
+      updateHeaderRoomCode(local.roomCode);
+      render();
+      showToast("Canvas WebSocket'i engelliyor. Gerçek çok oyunculu için dosyayı indirip tarayıcıda açabilirsin.", "ℹ️");
+    }
+
+    // =========================================================================
+    // PEERJS: ODAYA KATIL (GUEST)
+    // =========================================================================
+    function handleJoinRoom() {
+      const nameInput = document.getElementById("playerNameInput");
+      const codeInput = document.getElementById("joinCodeInput");
+      const name = (nameInput ? nameInput.value : "").trim();
+      const code = (codeInput ? codeInput.value : "").trim().replace(/\D/g, "");
+
+      if (!name) {
+        showToast("Önce adını yazmalısın!");
+        nameInput?.focus();
+        return;
+      }
+      if (code.length !== 4) {
+        showToast("Lütfen 4 haneli geçerli bir oda kodu gir.");
+        codeInput?.focus();
+        return;
+      }
+
+      destroyPeer();
+      local.role = "guest";
+      local.myName = name;
+      local.roomCode = code;
+      local.uiScreen = "connecting";
+      local.errorMsg = `${code} numaralı odaya bağlanılıyor...`;
+      setConnectionStatus("Bağlanıyor...", "bg-amber-400 animate-pulse");
+      render();
+
+      try {
+        peer = new Peer({ debug: 0 });
+      } catch (err) {
+        console.warn("Canvas WebSocket kısıtlaması algılandı:", err);
+        setConnectionStatus("Engellendi", "bg-amber-400");
+        local.uiScreen = "landing";
+        render();
+        showToast("Canvas önizlemesinde dış bağlantı kapalı. Dosyayı indirip tarayıcıda dene!", "ℹ️");
+        return;
+      }
+
+      peer.on("open", (myId) => {
+        local.myId = myId;
+        const targetId = PEER_PREFIX + code;
+        hostConn = peer.connect(targetId, { reliable: true });
+
+        let opened = false;
+        const timeout = setTimeout(() => {
+          if (!opened) {
+            destroyPeer();
+            setConnectionStatus("Bulunamadı", "bg-rose-500");
+            local.uiScreen = "landing";
+            render();
+            showToast(`${code} kodlu oda bulunamadı. Kodu kontrol et!`, "❌");
+          }
+        }, 7000);
+
+        hostConn.on("open", () => {
+          opened = true;
+          clearTimeout(timeout);
+          hostConn.send({ type: "join", name });
+        });
+
+        hostConn.on("data", (msg) => guestHandleMessage(msg));
+
+        hostConn.on("close", () => {
+          clearTimeout(timeout);
+          setConnectionStatus("Koptu", "bg-rose-500");
+          local.uiScreen = "host_lost";
+          updateHeaderRoomCode("");
+          render();
+        });
+
+        hostConn.on("error", () => {
+          clearTimeout(timeout);
+          setConnectionStatus("Hata", "bg-rose-500");
+          local.uiScreen = "landing";
+          render();
+          showToast("Odaya bağlanırken hata oluştu.", "❌");
+        });
+      });
+
+      peer.on("error", (err) => {
+        console.error("PeerJS Guest Error:", err);
+        setConnectionStatus("Hata", "bg-rose-500");
+        local.uiScreen = "landing";
+        render();
+        if (err.type === "peer-unavailable") {
+          showToast(`${code} kodlu oda bulunamadı!`, "❌");
+        } else {
+          showToast("Bağlantı kurulamadı. Tekrar dene.", "❌");
+        }
+      });
+    }
+
+    // =========================================================================
+    // HOST MESAJ İŞLEME & YAYIN (OTORİTER SUNUCU)
+    // =========================================================================
+    function broadcastState() {
+      const payload = { type: "state", state: roomState };
+      Object.values(guestConns).forEach(conn => {
+        if (conn && conn.open) {
+          conn.send(payload);
+        }
+      });
+      render();
+    }
+
+    function hostHandleMessage(conn, msg) {
+      if (!msg || typeof msg !== "object") return;
+      const senderId = conn.peer;
+
+      if (msg.type === "join") {
+        const cleanName = String(msg.name || "").trim().slice(0, 16);
+        if (!cleanName) {
+          conn.send({ type: "error", message: "Geçersiz isim." });
+          return;
+        }
+        if (roomState.phase !== "lobby") {
+          conn.send({ type: "error", message: "Oyun çoktan başladı!" });
+          return;
+        }
+        if (roomState.players.length >= 8) {
+          conn.send({ type: "error", message: "Oda dolu (maks. 8 kişi)." });
+          return;
+        }
+        const exists = roomState.players.some(p => p.name.toLowerCase() === cleanName.toLowerCase());
+        if (exists) {
+          conn.send({ type: "error", message: "Bu isim odada zaten kullanılıyor." });
+          return;
+        }
+        roomState.players.push({
+          id: senderId,
+          name: cleanName,
+          score: 0,
+          color: AVATAR_COLORS[roomState.players.length % AVATAR_COLORS.length],
+          isHost: false
+        });
+        conn.send({ type: "joined", roomCode: local.roomCode });
+        broadcastState();
+      }
+
+      if (msg.type === "submit_lie") {
+        hostProcessLie(senderId, String(msg.lie || ""), conn);
+      }
+
+      if (msg.type === "submit_vote") {
+        hostProcessVote(senderId, String(msg.optionId || ""));
+      }
+    }
+
+    function hostHandleDisconnect(peerId) {
+      delete guestConns[peerId];
+      const leaving = roomState.players.find(p => p.id === peerId);
+      if (leaving) {
+        roomState.players = roomState.players.filter(p => p.id !== peerId);
+        broadcastState();
+        showToast(`${leaving.name} odadan ayrıldı.`, "👋");
+      }
+    }
+
+    function guestHandleMessage(msg) {
+      if (!msg || typeof msg !== "object") return;
+      if (msg.type === "error") {
+        showToast(msg.message, "❌");
+        destroyPeer();
+        setConnectionStatus("Hazır", "bg-slate-500");
+        local.uiScreen = "landing";
+        render();
+      } else if (msg.type === "joined") {
+        local.uiScreen = "game";
+        setConnectionStatus("Bağlandı", "bg-emerald-400");
+        updateHeaderRoomCode(msg.roomCode);
+        render();
+      } else if (msg.type === "state") {
+        const prevPhase = roomState.phase;
+        roomState = msg.state;
+        if (prevPhase !== roomState.phase) {
+          if (roomState.phase === "bluff") local.mySubmittedLie = false;
+          if (roomState.phase === "vote") local.myVotedOptionId = null;
+        }
+        render();
+      }
+    }
+
+    // =========================================================================
+    // OYUN AKIŞI (HOST KONTROLÜ)
+    // =========================================================================
+    function hostStartGame() {
+      if (local.role !== "host") return;
+      if (roomState.players.length < 2) {
+        showToast("Başlamak için en az 2 oyuncu gerekli!");
+        return;
+      }
+      roomState.players.forEach(p => (p.score = 0));
+      roomState.roundIndex = 0;
+      hostStartBluffPhase();
+    }
+
+    function hostStartBluffPhase() {
+      stopHostTimer();
+      const q = DEMO_QUESTIONS[roomState.roundIndex];
+      hostSecret.lies = {};
+      hostSecret.votes = {};
+      hostSecret.rawOptions = [];
+      local.mySubmittedLie = false;
+      local.myVotedOptionId = null;
+
+      roomState.phase = "bluff";
+      roomState.question = { category: q.category, text: q.text };
+      roomState.submittedLieIds = [];
+      roomState.options = [];
+      roomState.votedIds = [];
+      roomState.revealData = null;
+      roomState.maxTime = BLUFF_DURATION;
+      roomState.timeLeft = BLUFF_DURATION;
+      broadcastState();
+
+      timerInterval = setInterval(() => {
+        roomState.timeLeft--;
+        if (roomState.timeLeft <= 0) {
+          stopHostTimer();
+          hostStartVotePhase();
+        } else {
+          broadcastState();
+        }
+      }, 1000);
+    }
+
+    function hostProcessLie(playerId, rawLie, connForError = null) {
+      if (roomState.phase !== "bluff") return;
+      const lie = rawLie.trim().slice(0, 60);
+      if (!lie) return;
+      const q = DEMO_QUESTIONS[roomState.roundIndex];
+      if (lie.toLowerCase() === q.answer.toLowerCase()) {
+        const errMsg = "Gerçek cevabı yazdın! Başka bir yalan uydur.";
+        if (playerId === local.myId) showToast(errMsg, "🤫");
+        else if (connForError && connForError.open) connForError.send({ type: "error_soft", message: errMsg });
+        return;
+      }
+      if (hostSecret.lies[playerId]) return;
+      hostSecret.lies[playerId] = lie;
+      roomState.submittedLieIds.push(playerId);
+
+      if (playerId === local.myId) local.mySubmittedLie = true;
+
+      // Herkes gönderdiyse oylamaya geç
+      if (roomState.submittedLieIds.length >= roomState.players.length) {
+        stopHostTimer();
+        hostStartVotePhase();
+      } else {
+        broadcastState();
+      }
+    }
+
+    function hostStartVotePhase() {
+      stopHostTimer();
+      const q = DEMO_QUESTIONS[roomState.roundIndex];
+      const raw = [{ id: "truth", text: q.answer, isTruth: true, authorId: null }];
+
+      roomState.players.forEach(p => {
+        const lieText = hostSecret.lies[p.id];
+        if (lieText) {
+          raw.push({ id: `lie_${p.id}`, text: lieText, isTruth: false, authorId: p.id });
+        }
+      });
+
+      hostSecret.rawOptions = shuffleArray(raw);
+      // İstemcilere isTruth göndermeden sadece seçenekleri yayınla
+      roomState.options = hostSecret.rawOptions.map(o => ({
+        id: o.id,
+        text: o.text,
+        authorId: o.authorId
+      }));
+
+      roomState.phase = "vote";
+      roomState.votedIds = [];
+      roomState.maxTime = VOTE_DURATION;
+      roomState.timeLeft = VOTE_DURATION;
+      local.myVotedOptionId = null;
+      broadcastState();
+
+      timerInterval = setInterval(() => {
+        roomState.timeLeft--;
+        if (roomState.timeLeft <= 0) {
+          stopHostTimer();
+          hostStartRevealPhase();
+        } else {
+          broadcastState();
+        }
+      }, 1000);
+    }
+
+    function hostProcessVote(voterId, optionId) {
+      if (roomState.phase !== "vote") return;
+      if (hostSecret.votes[voterId]) return;
+      const opt = hostSecret.rawOptions.find(o => o.id === optionId);
+      if (!opt || opt.authorId === voterId) return;
+
+      hostSecret.votes[voterId] = optionId;
+      roomState.votedIds.push(voterId);
+
+      if (voterId === local.myId) local.myVotedOptionId = optionId;
+
+      if (roomState.votedIds.length >= roomState.players.length) {
+        stopHostTimer();
+        hostStartRevealPhase();
+      } else {
+        broadcastState();
+      }
+    }
+
+    function hostStartRevealPhase() {
+      stopHostTimer();
+      const roundGain = {};
+      roomState.players.forEach(p => { roundGain[p.id] = 0; });
+
+      const revealOptions = hostSecret.rawOptions.map(opt => {
+        const voters = roomState.players
+          .filter(p => hostSecret.votes[p.id] === opt.id)
+          .map(p => ({ id: p.id, name: p.name }));
+
+        if (opt.isTruth) {
+          voters.forEach(v => {
+            const pl = roomState.players.find(p => p.id === v.id);
+            if (pl) {
+              pl.score += 1000;
+              roundGain[pl.id] += 1000;
+            }
+          });
+        } else if (opt.authorId) {
+          const author = roomState.players.find(p => p.id === opt.authorId);
+          if (author && voters.length > 0) {
+            const pts = voters.length * 500;
+            author.score += pts;
+            roundGain[author.id] += pts;
+          }
+        }
+
+        const authorObj = opt.authorId ? roomState.players.find(p => p.id === opt.authorId) : null;
+        return {
+          id: opt.id,
+          text: opt.text,
+          isTruth: opt.isTruth,
+          authorName: authorObj ? authorObj.name : null,
+          voters
+        };
+      });
+
+      roomState.revealData = {
+        options: revealOptions,
+        roundGain
+      };
+      roomState.phase = "reveal";
+      roomState.timeLeft = 0;
+      broadcastState();
+    }
+
+    function hostNextRound() {
+      if (local.role !== "host") return;
+      if (roomState.roundIndex < DEMO_QUESTIONS.length - 1) {
+        roomState.roundIndex++;
+        hostStartBluffPhase();
+      } else {
+        roomState.phase = "gameover";
+        broadcastState();
+      }
+    }
+
+    function hostPlayAgain() {
+      if (local.role !== "host") return;
+      roomState.phase = "lobby";
+      roomState.roundIndex = 0;
+      roomState.players.forEach(p => (p.score = 0));
+      broadcastState();
+    }
+
+    // İstemci aksiyonları (kendi telefonundan gönderme)
+    function submitMyLie() {
+      const input = document.getElementById("lieInput");
+      const text = (input ? input.value : "").trim();
+      if (!text) {
+        showToast("İnandırıcı bir yalan yazmalısın!");
+        return;
+      }
+      if (local.role === "host") {
+        hostProcessLie(local.myId, text);
+      } else if (hostConn && hostConn.open) {
+        local.mySubmittedLie = true;
+        hostConn.send({ type: "submit_lie", lie: text });
+        render();
+      }
+    }
+
+    function submitMyVote(optionId) {
+      if (local.myVotedOptionId) return;
+      if (local.role === "host") {
+        hostProcessVote(local.myId, optionId);
+      } else if (hostConn && hostConn.open) {
+        local.myVotedOptionId = optionId;
+        hostConn.send({ type: "submit_vote", optionId });
+        render();
+      }
+    }
+
+    function backToLanding() {
+      destroyPeer();
+      local.role = null;
+      local.roomCode = "";
+      local.uiScreen = "landing";
+      setConnectionStatus("Hazır", "bg-slate-500");
+      updateHeaderRoomCode("");
+      render();
+    }
+
+    // =========================================================================
+    // EKRAN ÇİZİMLERİ (RENDER)
+    // =========================================================================
+    function render() {
+      if (local.uiScreen === "landing") return renderLanding();
+      if (local.uiScreen === "connecting") return renderConnecting();
+      if (local.uiScreen === "host_lost") return renderHostLost();
+
+      switch (roomState.phase) {
+        case "lobby": renderLobby(); break;
+        case "bluff": renderBluffPhase(); break;
+        case "vote": renderVotePhase(); break;
+        case "reveal": renderRevealPhase(); break;
+        case "gameover": renderGameOver(); break;
+      }
+    }
+
+    function renderLanding() {
+      appEl.innerHTML = `
+        <section class="glass-card rounded-3xl p-6 sm:p-8 animate-pop">
+          <div class="text-center mb-6">
+            <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-pink-300 bg-pink-500/15 border border-pink-500/30 px-3 py-1 rounded-full mb-3">
+              🎭 Online Parti Oyunu
+            </span>
+            <h2 class="text-3xl sm:text-4xl font-black tracking-tight">
+              Yalan Makinesi
+            </h2>
+            <p class="text-slate-400 text-sm mt-2 max-w-md mx-auto">
+              Arkadaşlarınla aynı odaya gir, boşluğa en inandırıcı yalanı yaz ve gerçeği bulmaya çalış!
+            </p>
+          </div>
+
+          <div class="space-y-5">
+            <div>
+              <label for="playerNameInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                Oyuncu Adın
+              </label>
+              <input id="playerNameInput" type="text" maxlength="16" placeholder="Örn: Ahmet"
+                value="${escapeHtml(local.myName)}"
+                class="w-full bg-slate-900/90 border border-slate-700 rounded-2xl px-4 py-3.5 text-base text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition" />
+            </div>
+
+            <button onclick="handleCreateRoom()" class="btn-primary w-full py-4 rounded-2xl font-extrabold text-base sm:text-lg text-white shadow-xl">
+              Oda Kur (Kurucu Ol) 🚀
+            </button>
+
+            <div class="relative flex items-center py-1">
+              <div class="flex-grow border-t border-slate-700/70"></div>
+              <span class="flex-shrink mx-3 text-xs font-bold uppercase text-slate-500">veya odaya katıl</span>
+              <div class="flex-grow border-t border-slate-700/70"></div>
+            </div>
+
+            <div class="flex gap-2.5">
+              <input id="joinCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="4 Haneli Kod"
+                onkeydown="if(event.key==='Enter') handleJoinRoom()"
+                class="flex-1 bg-slate-900/90 border border-slate-700 rounded-2xl px-4 py-3.5 text-center font-mono font-black tracking-widest text-lg text-white placeholder-slate-500 focus:outline-none focus:border-pink-500 transition" />
+              <button onclick="handleJoinRoom()" class="btn-secondary px-6 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base text-white whitespace-nowrap">
+                Odaya Katıl
+              </button>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderConnecting() {
+      appEl.innerHTML = `
+        <section class="glass-card rounded-3xl p-10 text-center animate-pop">
+          <div class="w-12 h-12 mx-auto mb-4 rounded-full border-4 border-slate-700 border-t-pink-500 spinner"></div>
+          <h2 class="text-xl font-black mb-1">${escapeHtml(local.errorMsg)}</h2>
+          <p class="text-slate-400 text-sm">PeerJS bağlantısı kuruluyor, lütfen bekle.</p>
+          <button onclick="backToLanding()" class="btn-secondary mt-6 px-5 py-2 rounded-xl text-xs font-bold text-slate-300">
+            İptal
+          </button>
+        </section>
+      `;
+    }
+
+    function renderHostLost() {
+      appEl.innerHTML = `
+        <section class="glass-card rounded-3xl p-8 text-center animate-pop">
+          <div class="text-4xl mb-3">🔌</div>
+          <h2 class="text-2xl font-black mb-2">Bağlantı Koptu</h2>
+          <p class="text-slate-400 text-sm mb-6">Kurucu odayı kapattı veya bağlantısı kesildi.</p>
+          <button onclick="backToLanding()" class="btn-primary px-8 py-3.5 rounded-2xl font-extrabold text-white">
+            Ana Ekrana Dön
+          </button>
+        </section>
+      `;
+    }
+
+    function renderLobby() {
+      const isHost = local.role === "host";
+      const playersHtml = roomState.players.map(p => `
+        <div class="flex items-center justify-between bg-slate-800/70 border border-slate-700/60 rounded-2xl px-4 py-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full bg-gradient-to-br ${p.color} flex items-center justify-center font-black text-sm shadow">
+              ${escapeHtml(p.name.charAt(0).toUpperCase())}
+            </div>
+            <div>
+              <div class="font-bold text-sm sm:text-base flex items-center gap-1.5">
+                ${escapeHtml(p.name)}
+                ${p.id === local.myId ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-500/25 text-violet-300">SEN</span>` : ""}
+              </div>
+              <div class="text-[11px] text-slate-400">${p.isHost ? "Oda Kurucusu" : "Oyuncu"}</div>
+            </div>
+          </div>
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        </div>
+      `).join("");
+
+      appEl.innerHTML = `
+        <section class="glass-card rounded-3xl p-6 sm:p-8 animate-pop">
+          <div class="text-center mb-6">
+            <p class="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">Arkadaşlarını Bu Kodla Çağır</p>
+            <button onclick="copyRoomCode()" class="inline-flex items-center gap-3 bg-slate-900/90 border-2 border-pink-500/50 rounded-2xl px-6 py-3 hover:border-pink-400 transition group">
+              <span class="font-mono font-black text-3xl sm:text-4xl tracking-[0.2em] text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-pink-400">
+                ${escapeHtml(roomState.roomCode)}
+              </span>
+              <span class="text-lg opacity-70 group-hover:opacity-100">📋</span>
+            </button>
+          </div>
+
+          <div class="mb-6">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Odadaki Oyuncular (${roomState.players.length}/8)
+              </h3>
+              <span class="text-[11px] text-slate-500">${roomState.totalRounds} Demo Tur</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              ${playersHtml}
+            </div>
+          </div>
+
+          ${isHost ? `
+            <button onclick="hostStartGame()" ${roomState.players.length < 2 ? "disabled" : ""}
+              class="btn-primary w-full py-4 rounded-2xl font-extrabold text-base sm:text-lg text-white">
+              ${roomState.players.length < 2 ? "En Az 2 Oyuncu Bekleniyor..." : "Oyunu Başlat 🚀"}
+            </button>
+          ` : `
+            <div class="text-center py-4 px-4 rounded-2xl bg-slate-900/70 border border-slate-800 text-slate-300 text-sm font-semibold">
+              ⏳ Kurucunun oyunu başlatması bekleniyor...
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function renderTimerBar() {
+      const pct = roomState.maxTime > 0 ? Math.max(0, (roomState.timeLeft / roomState.maxTime) * 100) : 0;
+      const urgent = roomState.timeLeft <= 5;
+      return `
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">
+            Tur ${roomState.roundIndex + 1}/${roomState.totalRounds} • ${escapeHtml(roomState.question.category)}
+          </span>
+          <span class="font-mono font-black text-base ${urgent ? "text-rose-400" : "text-white"}">
+            ⏱️ ${roomState.timeLeft}s
+          </span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-5">
+          <div class="h-full bg-gradient-to-r ${urgent ? "from-rose-500 to-red-600" : "from-violet-500 to-pink-500"} transition-all duration-1000 ease-linear" style="width:${pct}%"></div>
+        </div>
+      `;
+    }
+
+    function renderBluffPhase() {
+      const formattedQ = escapeHtml(roomState.question.text).replace(
+        "________",
+        `<span class="inline-block px-3 py-0.5 mx-1 rounded-lg bg-pink-500/20 border-b-2 border-pink-400 text-pink-300 font-black">? ? ?</span>`
+      );
+
+      const statusBadges = roomState.players.map(p => {
+        const done = roomState.submittedLieIds.includes(p.id);
+        return `
+          <span class="text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+            done
+              ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
+              : "bg-slate-800/70 border-slate-700 text-slate-400"
+          }">
+            ${done ? "✅" : "✍️"} ${escapeHtml(p.name)}
+          </span>
+        `;
+      }).join("");
+
+      const alreadySent = roomState.submittedLieIds.includes(local.myId) || local.mySubmittedLie;
+
+      appEl.innerHTML = `
+        <section class="glass-card rounded-3xl p-6 sm:p-8 animate-pop">
+          ${renderTimerBar()}
+
+          <div class="bg-slate-900/75 border border-slate-700/70 rounded-2xl p-5 mb-5">
+            <p class="text-lg sm:text-xl font-bold leading-relaxed text-slate-100">${formattedQ}</p>
+          </div>
+
+          ${alreadySent ? `
+            <div class="text-center py-6 px-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 mb-5">
+              <div class="text-2xl mb-1">🤫</div>
+              <p class="font-extrabold text-emerald-300">Yalanın gönderildi!</p>
+              <p class="text-xs text-slate-400 mt-1">Diğer oyuncuların yazması bekleniyor...</p>
+            </div>
+          ` : `
+            <div class="mb-5">
+              <label for="lieInput" class="block text-sm font-semibold text-slate-300 mb-2">
+                Boşluğa <span class="text-pink-400">inandırıcı bir yalan</span> yaz:
+              </label>
+              <div class="flex flex-col sm:flex-row gap-2.5">
+                <input id="lieInput" type="text" maxlength="60" placeholder="Yalanını buraya yaz..."
+                  onkeydown="if(event.key==='Enter') submitMyLie()"
+                  class="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-4 py-3.5 text-base text-white placeholder-slate-500 focus:outline-none focus:border-pink-500 transition" />
+                <button onclick="submitMyLie()" class="btn-primary px-6 py-3.5 rounded-xl font-extrabold text-white whitespace-nowrap">
+                  Gönder
+                </button>
+              </div>
+            </div>
+          `}
+
+          <div class="flex flex-wrap gap-1.5">
+            ${statusBadges}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderVotePhase() {
+      const alreadyVoted = roomState.votedIds.includes(local.myId) || Boolean(local.myVotedOptionId);
+
+      const optionsHtml = roomState.options.map((opt, idx) => {
+        const isOwn = opt.authorId === local.myId;
+        const isPicked = local.myVotedOptionId === opt.id;
+        return `
+          <button
+            onclick="submitMyVote('${opt.id}')"
+            ${isOwn || alreadyVoted ? "disabled" : ""}
+            class="w-full text-left p-4 rounded-2xl border transition flex items-center justify-between gap-3 ${
+              isPicked
+                ? "bg-pink-500/20 border-pink-400 text-white"
+                : isOwn
+                  ? "bg-slate-800/40 border-slate-700/50 text-slate-500 cursor-not-allowed"
+                  : alreadyVoted
+                    ? "bg-slate-900/50 border-slate-800 text-slate-400 cursor-not-allowed"
+                    : "bg-slate-900/85 border-slate-700 hover:border-pink-500 hover:bg-slate-800 text-white active:scale-[0.99]"
+            }">
+            <div class="flex items-center gap-3">
+              <span class="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-xs text-slate-400">
+                ${idx + 1}
+              </span>
+              <span class="font-semibold text-sm sm:text-base">${escapeHtml(opt.text)}</span>
+            </div>
+            ${isOwn ? `<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-700/60 text-slate-400">Senin Yalanın</span>` : ""}
+            ${isPicked ? `<span class="text-xs font-bold text-pink-300">Seçildi ✅</span>` : ""}
+          </button>
+        `;
+      }).join("");
+
+      appEl.innerHTML = `
+        <section class="glass-card rounded-3xl p-6 sm:p-8 animate-pop">
+          ${renderTimerBar()}
+
+          <p class="text-base sm:text-lg font-bold text-slate-200 leading-snug mb-4">
+            ${escapeHtml(roomState.question.text)}
+          </p>
+
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+            ${alreadyVoted ? "Oyun kaydedildi! Diğerleri bekleniyor..." : "Sence <span class='text-emerald-400'>GERÇEK</span> cevap hangisi?"}
+          </p>
+
+          <div class="space-y-2.5">
+            ${optionsHtml}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderRevealPhase() {
+      const isHost = local.role === "host";
+      const data = roomState.revealData;
+      const optionsHtml = data.options.map(opt => {
+        const votersHtml = opt.voters.length > 0
+          ? opt.voters.map(v => `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-950/70 border border-white/10 text-white">${escapeHtml(v.name)}</span>`).join("")
+          : `<span class="text-[11px] text-slate-400 italic">Oy yok</span>`;
+
+        if (opt.isTruth) {
+          return `
+            <div class="rounded-2xl p-4 bg-emerald-500/15 border-2 border-emerald-400/70">
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <div>
+                  <span class="text-[11px] font-black uppercase tracking-wider text-emerald-300">✅ GERÇEK CEVAP</span>
+                  <div class="text-base sm:text-lg font-black text-white mt-0.5">${escapeHtml(opt.text)}</div>
+                </div>
+                <span class="text-xs font-bold text-emerald-300 bg-emerald-500/20 px-2.5 py-1 rounded-full">+1000</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] text-emerald-200/80 font-semibold mr-1">Bilenler:</span>
+                ${votersHtml}
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="rounded-2xl p-4 bg-slate-900/80 border border-slate-700/80">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-pink-400">
+                  🎭 ${escapeHtml(opt.authorName || "Oyuncu")}'nın Yalanı
+                </span>
+                <div class="text-sm sm:text-base font-bold text-slate-100 mt-0.5">${escapeHtml(opt.text)}</div>
+              </div>
+              <span class="text-xs font-bold text-pink-300 bg-pink-500/15 px-2.5 py-1 rounded-full whitespace-nowrap">
+                +${opt.voters.length * 500}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] text-slate-400 font-semibold mr-1">Kananlar:</span>
+              ${votersHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const sorted = [...roomState.players].sort((a, b) => b.score - a.score);
+      const boardHtml = sorted.map((p, idx) => {
+        const gain = data.roundGain[p.id] || 0;
+        return `
+          <div class="flex items-center justify-between py-2 px-3 rounded-xl ${idx === 0 ? "bg-amber-500/10 border border-amber-500/30" : "bg-slate-800/40"}">
+            <div class="flex items-center gap-2.5">
+              <span class="font-black text-sm w-5 text-slate-400">${idx + 1}.</span>
+              <span class="font-bold text-sm">${escapeHtml(p.name)}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              ${gain > 0 ? `<span class="text-xs font-bold text-emerald-400">+${gain}</span>` : ""}
+              <span class="font-mono font-black text-sm text-white">${p.score}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const isLast = roomState.roundIndex === roomState.totalRounds - 1;
+
+      appEl.innerHTML = `
+        <section class="glass-card rounded-3xl p-6 sm:p-8 animate-pop">
+          <div class="text-center mb-5">
+            <span class="text-xs font-bold uppercase tracking-widest text-amber-300">Tur ${roomState.roundIndex + 1} Sonuçları</span>
+            <h2 class="text-xl sm:text-2xl font-black mt-1">Gerçek Ortaya Çıktı!</h2>
+          </div>
+
+          <div class="space-y-3 mb-6">${optionsHtml}</div>
+
+          <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 mb-6">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Puan Tablosu</h3>
+            <div class="space-y-1.5">${boardHtml}</div>
+          </div>
+
+          ${isHost ? `
+            <button onclick="hostNextRound()" class="btn-primary w-full py-4 rounded-2xl font-extrabold text-base text-white">
+              ${isLast ? "Sonuçları Gör 🏆" : "Sonraki Tur ➡️"}
+            </button>
+          ` : `
+            <div class="text-center py-3.5 px-4 rounded-2xl bg-slate-900/70 border border-slate-800 text-slate-400 text-sm font-semibold">
+              ⏳ Kurucunun sonraki tura geçmesi bekleniyor...
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function renderGameOver() {
+      const isHost = local.role === "host";
+      const sorted = [...roomState.players].sort((a, b) => b.score - a.score);
+      const winner = sorted[0];
+
+      const ranksHtml = sorted.map((p, idx) => {
+        const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}.`;
+        return `
+          <div class="flex items-center justify-between p-3.5 rounded-2xl ${
+            idx === 0
+              ? "bg-gradient-to-r from-amber-500/20 to-pink-500/20 border border-amber-400/50"
+              : "bg-slate-900/70 border border-slate-800"
+          }">
+            <div class="flex items-center gap-3">
+              <span class="text-xl w-7 text-center">${medal}</span>
+              <span class="font-bold text-base">${escapeHtml(p.name)}</span>
+            </div>
+            <span class="font-mono font-black text-lg text-white">${p.score} <span class="text-xs text-slate-400 font-sans">puan</span></span>
+          </div>
+        `;
+      }).join("");
+
+      appEl.innerHTML = `
+        <section class="glass-card rounded-3xl p-7 sm:p-9 text-center animate-pop">
+          <div class="text-5xl mb-3">🏆</div>
+          <span class="text-xs font-bold uppercase tracking-widest text-amber-300 bg-amber-500/15 border border-amber-500/30 px-3 py-1 rounded-full">
+            Oyun Bitti!
+          </span>
+          <h2 class="text-3xl sm:text-4xl font-black mt-3 mb-1">
+            Kazanan: <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-pink-400">${escapeHtml(winner.name)}</span>
+          </h2>
+          <p class="text-slate-400 text-sm mb-6">Tebrikler, en usta blöfçü sensin!</p>
+
+          <div class="space-y-2.5 text-left mb-7">${ranksHtml}</div>
+
+          ${isHost ? `
+            <button onclick="hostPlayAgain()" class="btn-primary w-full py-4 rounded-2xl font-extrabold text-base text-white">
+              Tekrar Oyna 🔄
+            </button>
+          ` : `
+            <button onclick="backToLanding()" class="btn-secondary w-full py-3.5 rounded-2xl font-bold text-sm text-slate-300">
+              Yeni Odaya Geç
+            </button>
+          `}
+        </section>
+      `;
+    }
+
+    // İlk ekranı çiz
+    render();
+  </script>
+</body>
+</html>
